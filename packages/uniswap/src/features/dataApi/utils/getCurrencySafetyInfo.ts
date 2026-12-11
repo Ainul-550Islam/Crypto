@@ -1,0 +1,200 @@
+import { type PlainMessage } from '@bufbuild/protobuf'
+import {
+  ProtectionInfo,
+  AttackType as RestAttackType,
+  SpamCode as RestSpamCode,
+  TokenMetadata,
+} from '@uniswap/client-data-api/dist/data/v1/types_pb'
+import { type TokenFees, type TokenSafety } from '@uniswap/client-data-api/dist/data/v2/types_pb'
+import { SpamCode } from '@universe/api'
+import {
+  fromDataApiProtectionResult,
+  fromDataApiSafetyLevel,
+  fromV2Verdict,
+  parseAttackTypes,
+  parseProtectionResult,
+  parseSafetyLevel,
+  SafetyLevel,
+} from 'uniswap/src/features/dataApi/safety'
+import { AttackType, SafetyInfo, TokenList } from 'uniswap/src/features/dataApi/types'
+import { ATTACK_TYPE_PRIORITY, getAttackTypeFromV2Safety } from 'uniswap/src/features/tokens/warnings/tokenProtection'
+
+// TokenFees.{buy_fee,sell_fee} are fraction-of-1 doubles (e.g. 0.05 === 5%) per the v2 proto.
+// buildCurrency's buyFeeBps/sellFeeBps params want basis points as a string.
+export function fractionToBpsString(fraction?: number): string | undefined {
+  return fraction !== undefined ? String(Math.round(fraction * 10_000)) : undefined
+}
+
+function getTokenListFromSafetyLevel(safetyLevel?: SafetyLevel): TokenList {
+  switch (safetyLevel) {
+    case SafetyLevel.Blocked:
+      return TokenList.Blocked
+    case SafetyLevel.Verified:
+      return TokenList.Default
+    default:
+      return TokenList.NonDefault
+  }
+}
+
+/**
+ * Highest-priority attack type among already-domain-mapped values. A non-empty input whose
+ * values all fall outside the priority list collapses to Other; empty input means no attack.
+ */
+function getHighestPriorityAttackType(attackTypes: AttackType[]): AttackType | undefined {
+  if (attackTypes.length === 0) {
+    return undefined
+  }
+  const attackTypeSet = new Set(attackTypes)
+  return ATTACK_TYPE_PRIORITY.find((attackType) => attackTypeSet.has(attackType)) ?? AttackType.Other
+}
+
+const REST_ATTACK_TYPES: Partial<Record<RestAttackType, AttackType>> = {
+  [RestAttackType.HONEYPOT]: AttackType.Honeypot,
+  [RestAttackType.IMPERSONATOR]: AttackType.Impersonator,
+  [RestAttackType.AIRDROP_PATTERN]: AttackType.Airdrop,
+  [RestAttackType.HIGH_FEES]: AttackType.HighFees,
+}
+
+/**
+ * SafetyInfo from the data.v1 REST shape. `safetyLevel` is already the domain enum — callers map
+ * the protobuf level through fromDataApiSafetyLevel / getRestTokenSafetyInfo first; `protectionInfo`
+ * is the raw v1 protobuf message.
+ */
+export function getRestCurrencySafetyInfo(
+  safetyLevel?: SafetyLevel,
+  protectionInfo?: PlainMessage<ProtectionInfo>,
+): SafetyInfo {
+  return {
+    tokenList: getTokenListFromSafetyLevel(safetyLevel),
+    attackType: getHighestPriorityAttackType(
+      (protectionInfo?.attackTypes ?? []).map((attackType) => REST_ATTACK_TYPES[attackType] ?? AttackType.Other),
+    ),
+    protectionResult: fromDataApiProtectionResult(protectionInfo?.result),
+    blockaidFees: undefined,
+  }
+}
+
+export function getRestTokenSafetyInfo(metadata?: Pick<TokenMetadata, 'spamCode' | 'safetyLevel'>): {
+  isSpam: boolean
+  spamCodeValue: SpamCode
+  mappedSafetyLevel: SafetyLevel | undefined
+} {
+  let isSpam = false
+  let spamCodeValue = SpamCode.LOW
+
+  switch (metadata?.spamCode) {
+    case RestSpamCode.SPAM:
+    case RestSpamCode.SPAM_URL:
+      isSpam = true
+      spamCodeValue = SpamCode.HIGH
+      break
+    case RestSpamCode.NOT_SPAM:
+      isSpam = false
+      spamCodeValue = SpamCode.LOW
+      break
+    default:
+      break
+  }
+
+  return { isSpam, spamCodeValue, mappedSafetyLevel: fromDataApiSafetyLevel(metadata?.safetyLevel) }
+}
+
+// V2 is the canonical data source going forward — its safety shape is flat booleans
+// (isSpam/isVerified/isBlocked) plus `verdict`/`fees` rather than a safetyLevel enum +
+// protectionInfo. This adapts V2's shape into the SafetyInfo type, which still carries
+// safetyLevel/protectionInfo; once SafetyInfo itself becomes V2-native this mapping goes away.
+//
+// See getRestCurrencySafetyInfoV2 for the ListTokens/search counterpart — it shares the same
+// fromV2Verdict and features→attackType mapping.
+export function getV2CurrencySafetyInfo(
+  safety?: PlainMessage<TokenSafety>,
+  fees?: PlainMessage<TokenFees>,
+): SafetyInfo {
+  const tokenList = safety?.isBlocked
+    ? TokenList.Blocked
+    : safety?.isVerified
+      ? TokenList.Default
+      : TokenList.NonDefault
+
+  return {
+    tokenList,
+    attackType: getAttackTypeFromV2Safety(safety?.verdict, safety?.features),
+    protectionResult: fromV2Verdict(safety?.verdict),
+    // same fraction-of-1 convention as v1 ProtectionInfo.blockaidFees, converted to percent
+    blockaidFees:
+      fees?.buyFee !== undefined || fees?.sellFee !== undefined
+        ? {
+            buyFeePercent: fees.buyFee !== undefined ? fees.buyFee * 100 : undefined,
+            sellFeePercent: fees.sellFee !== undefined ? fees.sellFee * 100 : undefined,
+          }
+        : undefined,
+  }
+}
+
+/**
+ * data.v2.TokenSafety {isSpam, isVerified, isBlocked} has less granularity than the v1
+ * SafetyLevel enum this maps to — there's no MEDIUM_WARNING/STRONG_WARNING distinction in v2,
+ * only a blocked/verified/neither tri-state. Revisit if BE adds a graded verdict.
+ */
+export function getRestTokenSafetyInfoV2(safety?: { isSpam: boolean; isVerified: boolean; isBlocked: boolean }): {
+  isSpam: boolean
+  mappedSafetyLevel: SafetyLevel | undefined
+} {
+  if (safety?.isBlocked) {
+    return { isSpam: safety.isSpam, mappedSafetyLevel: SafetyLevel.Blocked }
+  }
+  if (safety?.isVerified) {
+    return { isSpam: safety.isSpam, mappedSafetyLevel: SafetyLevel.Verified }
+  }
+  return { isSpam: safety?.isSpam ?? false, mappedSafetyLevel: undefined }
+}
+
+/**
+ * v2 counterpart to getRestCurrencySafetyInfo, used for the ListTokens/search path. Shares
+ * fromV2Verdict and getAttackTypeFromV2Safety with getV2CurrencySafetyInfo
+ * (TokenRankings) since both consume the same data.v2.TokenSafety/TokenFees shape.
+ */
+export function getRestCurrencySafetyInfoV2(
+  safety?: {
+    isSpam: boolean
+    isVerified: boolean
+    isBlocked: boolean
+    verdict?: string
+    features?: string[]
+  },
+  fees?: { buyFee?: number; sellFee?: number },
+): SafetyInfo {
+  const { mappedSafetyLevel } = getRestTokenSafetyInfoV2(safety)
+  return {
+    tokenList: getTokenListFromSafetyLevel(mappedSafetyLevel),
+    attackType: getAttackTypeFromV2Safety(safety?.verdict, safety?.features),
+    protectionResult: fromV2Verdict(safety?.verdict),
+    // same fraction-of-1 convention as v1 ProtectionInfo.blockaidFees, converted to percent
+    blockaidFees:
+      fees?.buyFee !== undefined || fees?.sellFee !== undefined
+        ? {
+            buyFeePercent: fees.buyFee !== undefined ? fees.buyFee * 100 : undefined,
+            sellFeePercent: fees.sellFee !== undefined ? fees.sellFee * 100 : undefined,
+          }
+        : undefined,
+  }
+}
+
+/**
+ * SafetyInfo from the string-shaped safety/protection fields served by the search/explore v1
+ * REST endpoints (serialized enum strings — capitalized `result`/`attackTypes` that uppercase
+ * onto the domain).
+ */
+export function parseCurrencySafetyInfo(
+  safetyLevel?: string,
+  protectionInfo?: { result: string; attackTypes: string[] },
+): SafetyInfo {
+  return {
+    tokenList: getTokenListFromSafetyLevel(parseSafetyLevel(safetyLevel)),
+    attackType: getHighestPriorityAttackType(parseAttackTypes(protectionInfo?.attackTypes)),
+    protectionResult: parseProtectionResult(protectionInfo?.result),
+    // The search/explore v1 protection payload carries only result/attackTypes — no fee data
+    // exists on this path (the deleted parseProtectionInfo returned the same two fields).
+    blockaidFees: undefined,
+  }
+}

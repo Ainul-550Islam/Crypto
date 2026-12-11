@@ -1,0 +1,259 @@
+import type { Token } from '@uniswap/sdk-core'
+import { usePortfolioTotalValue } from 'uniswap/src/features/dataApi/balances/balancesRest'
+import type { PortfolioBalance } from 'uniswap/src/features/dataApi/types'
+import {
+  usePortfolioBalances,
+  useSortedPortfolioBalances,
+  useTokenBalancesGroupedByVisibility,
+} from 'uniswap/src/features/portfolio/balances/hooks'
+import { sortPortfolioBalances } from 'uniswap/src/features/portfolio/balances/sortPortfolioBalances'
+import { initialUserSettingsState } from 'uniswap/src/features/settings/slice'
+import type { UserSettingsState } from 'uniswap/src/features/settings/slice'
+import { initialVisibilityState } from 'uniswap/src/features/visibility/slice'
+import type { CurrencyIdToVisibility, VisibilityState } from 'uniswap/src/features/visibility/slice'
+import {
+  ARBITRUM_CURRENCY,
+  BASE_CURRENCY,
+  currencyInfo,
+  MAINNET_CURRENCY,
+  OPTIMISM_CURRENCY,
+  POLYGON_CURRENCY,
+  portfolioBalance,
+  SAMPLE_SEED_ADDRESS_1,
+  SAMPLE_SEED_ADDRESS_2,
+} from 'uniswap/src/test/fixtures'
+import { daiV2Token, ethV2Token } from 'uniswap/src/test/fixtures/dataApi/tokens'
+import { createArray } from 'uniswap/src/test/utils'
+import { renderHook } from 'wallet/src/test/test-utils'
+
+const daiPortfolioBalance = portfolioBalance({ fromToken: daiV2Token(), isHidden: true })
+const ethPortfolioBalance = portfolioBalance({ fromToken: ethV2Token(), isHidden: false })
+
+describe(usePortfolioBalances, () => {
+  it('returns empty results if no address was specified', () => {
+    const { result } = renderHook(() => usePortfolioBalances({}))
+
+    expect(result.current).toEqual({
+      data: undefined,
+      loading: false,
+      isPending: true,
+      isError: false,
+      refetch: expect.any(Function),
+      error: undefined,
+      dataUpdatedAt: undefined,
+    })
+  })
+})
+
+describe(usePortfolioTotalValue, () => {
+  it('returns empty results if no address was specified', () => {
+    const { result } = renderHook(() => usePortfolioTotalValue({}))
+
+    expect(result.current).toEqual({
+      data: undefined,
+      loading: false,
+      isPending: true,
+      isPlaceholderData: false,
+      isError: false,
+      refetch: expect.any(Function),
+      error: undefined,
+      dataUpdatedAt: undefined,
+    })
+  })
+})
+
+describe(useTokenBalancesGroupedByVisibility, () => {
+  const hiddenBalances = [daiPortfolioBalance]
+  const visibleBalances = [ethPortfolioBalance]
+
+  it('shownTokens and hiddenTokens are undefined when no balances are passed', () => {
+    const { result } = renderHook(() => useTokenBalancesGroupedByVisibility({}))
+
+    expect(result.current).toEqual({
+      shownTokens: undefined,
+      hiddenTokens: undefined,
+    })
+  })
+
+  it('groups balances by visibility when balances are passed', () => {
+    const { result } = renderHook(() =>
+      useTokenBalancesGroupedByVisibility({
+        balancesById: {
+          [daiPortfolioBalance.cacheId]: daiPortfolioBalance,
+          [ethPortfolioBalance.cacheId]: ethPortfolioBalance,
+        },
+      }),
+    )
+
+    expect(result.current).toEqual({
+      shownTokens: visibleBalances,
+      hiddenTokens: hiddenBalances,
+    })
+  })
+})
+
+describe(useSortedPortfolioBalances, () => {
+  it('returns loading set to true when data is being fetched', () => {
+    const { result } = renderHook(() => useSortedPortfolioBalances({ evmAddress: SAMPLE_SEED_ADDRESS_1 }))
+
+    expect(result.current).toEqual({
+      data: {
+        balances: [],
+        hiddenBalances: [],
+      },
+      loading: true,
+      isPending: true,
+      isError: false,
+      refetch: expect.any(Function),
+    })
+  })
+})
+
+describe(sortPortfolioBalances, () => {
+  const balancesWithUSD = createArray(3, portfolioBalance)
+  const balancesWithoutUSD: ArrayOfLength<5, PortfolioBalance> = [
+    portfolioBalance({
+      balanceUSD: null,
+      currencyInfo: currencyInfo({ currency: POLYGON_CURRENCY }),
+    }),
+    portfolioBalance({ balanceUSD: null, currencyInfo: currencyInfo({ currency: BASE_CURRENCY }) }),
+    portfolioBalance({
+      balanceUSD: null,
+      currencyInfo: currencyInfo({ currency: ARBITRUM_CURRENCY }),
+    }),
+    portfolioBalance({
+      balanceUSD: null,
+      currencyInfo: currencyInfo({ currency: MAINNET_CURRENCY }),
+    }),
+    portfolioBalance({
+      balanceUSD: null,
+      currencyInfo: currencyInfo({ currency: OPTIMISM_CURRENCY }),
+    }),
+  ]
+  const nativeBalances: ArrayOfLength<2, PortfolioBalance> = [
+    portfolioBalance({
+      balanceUSD: null,
+      currencyInfo: currencyInfo({ currency: POLYGON_CURRENCY }),
+      quantity: 200,
+    }),
+    portfolioBalance({
+      balanceUSD: null,
+      currencyInfo: currencyInfo({ currency: MAINNET_CURRENCY }),
+      quantity: 100,
+    }),
+  ]
+  const tokenBalances: ArrayOfLength<2, PortfolioBalance> = [
+    {
+      id: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+      cacheId: '1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+      quantity: 100,
+      balanceUSD: null,
+      relativeChange24: undefined,
+      isHidden: undefined,
+      currencyInfo: {
+        logoUrl: '',
+        currencyId: '1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+        currency: {
+          isNative: false,
+          isToken: true,
+          name: 'USDT',
+          address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+          symbol: 'USDT',
+          decimals: 6,
+          chainId: 1,
+        } as Token,
+      },
+    },
+    {
+      id: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+      cacheId: '1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+      quantity: 100,
+      balanceUSD: null,
+      relativeChange24: undefined,
+      isHidden: undefined,
+      currencyInfo: {
+        logoUrl: '',
+        currencyId: '1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+        currency: {
+          isNative: false,
+          isToken: true,
+          name: 'USDC',
+          address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+          symbol: 'USDC',
+          decimals: 6,
+          chainId: 1,
+        } as Token,
+      },
+    },
+  ]
+
+  it('[prod mode] returns balances with USD value before balances without USD value', () => {
+    const result = sortPortfolioBalances({
+      balances: [...balancesWithoutUSD, ...balancesWithUSD],
+      isTestnetModeEnabled: false,
+    })
+
+    expect(result).toEqual([
+      ...createArray(balancesWithUSD.length, () => expect.objectContaining({ balanceUSD: expect.any(Number) })),
+      ...createArray(balancesWithoutUSD.length, () => expect.objectContaining({ balanceUSD: null })),
+    ])
+  })
+
+  it('[prod mode] sorts balances with USD value by USD value in descending order', () => {
+    const result = sortPortfolioBalances({ balances: balancesWithUSD, isTestnetModeEnabled: false })
+
+    expect(result).toEqual(balancesWithUSD.sort((a, b) => b.balanceUSD - a.balanceUSD))
+  })
+
+  it('[prod mode] sorts balances without USD value by name', () => {
+    const result = sortPortfolioBalances({ balances: balancesWithoutUSD, isTestnetModeEnabled: false })
+
+    expect(result).toEqual([
+      balancesWithoutUSD[2],
+      balancesWithoutUSD[1],
+      balancesWithoutUSD[3],
+      balancesWithoutUSD[4],
+      balancesWithoutUSD[0],
+    ])
+  })
+
+  it('[testnet mode] returns native balances before everything else', () => {
+    const result = sortPortfolioBalances({
+      balances: [...tokenBalances, ...nativeBalances],
+      isTestnetModeEnabled: true,
+    })
+    expect(result.map((t) => t.currencyInfo.currency.isNative)).toEqual([true, true, false, false])
+
+    expect(result.map((t) => t.currencyInfo.currencyId)).toEqual(
+      [nativeBalances[0], nativeBalances[1], tokenBalances[1], tokenBalances[0]].map((t) => t.currencyInfo.currencyId),
+    )
+  })
+
+  it('[testnet mode] sorts native balances by balance in descending order', () => {
+    const result = sortPortfolioBalances({ balances: nativeBalances, isTestnetModeEnabled: true })
+
+    expect(result).toEqual(nativeBalances.sort((a, b) => b.quantity - a.quantity))
+  })
+
+  it('[testnet mode] sorts token balances by name', () => {
+    const result = sortPortfolioBalances({ balances: tokenBalances, isTestnetModeEnabled: true })
+
+    expect(result).toEqual([tokenBalances[1], tokenBalances[0]])
+  })
+
+  it('[testnet mode] sorts token balances by name (no name last)', () => {
+    const namelessTokenBalance = {
+      ...tokenBalances[1],
+      currencyInfo: {
+        ...tokenBalances[1].currencyInfo,
+        currency: { ...tokenBalances[1].currencyInfo.currency, name: undefined },
+      },
+    }
+    const result = sortPortfolioBalances({
+      balances: [tokenBalances[0], namelessTokenBalance] as PortfolioBalance[],
+      isTestnetModeEnabled: true,
+    })
+
+    expect(result).toEqual([tokenBalances[0], namelessTokenBalance])
+  })
+})

@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const envConfigs = {
+  webProd: {
+    isWebApp: true,
+    isDevEnv: false,
+  },
+  webDev: {
+    isWebApp: true,
+    isDevEnv: true,
+  },
+  webBeta: {
+    isWebApp: true,
+    isBetaEnv: true,
+  },
+  mobileIosProd: {
+    isMobileApp: true,
+    isIOS: true,
+    isAndroid: false,
+    isDevEnv: false,
+  },
+  mobileIosDev: {
+    isMobileApp: true,
+    isIOS: true,
+    isAndroid: false,
+    isDevEnv: true,
+  },
+  mobileIosBeta: {
+    isMobileApp: true,
+    isIOS: true,
+    isAndroid: false,
+    isBetaEnv: true,
+  },
+  mobileAndroidProd: {
+    isMobileApp: true,
+    isAndroid: true,
+    isDevEnv: false,
+  },
+  mobileAndroidDev: {
+    isMobileApp: true,
+    isAndroid: true,
+    isDevEnv: true,
+  },
+  mobileAndroidBeta: {
+    isMobileApp: true,
+    isAndroid: true,
+    isBetaEnv: true,
+  },
+  extensionProd: {
+    isExtensionApp: true,
+    isDevEnv: false,
+  },
+  extensionDev: {
+    isExtensionApp: true,
+    isDevEnv: true,
+  },
+  extensionBeta: {
+    isExtensionApp: true,
+    isBetaEnv: true,
+  },
+  playwrightDev: {
+    isWebApp: true,
+    isE2eTestEnv: true,
+    isDevEnv: true,
+  },
+  playwrightProd: {
+    isWebApp: true,
+    isE2eTestEnv: true,
+    isDevEnv: false,
+  },
+}
+describe('urls', () => {
+  beforeEach(async () => {
+    // Reset modules to clear cached imports
+    vi.resetModules()
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  describe('createHelpArticleUrl', () => {
+    it('builds an article URL without a section', async () => {
+      mockEnvironmentAndPlatform(envConfigs.webProd)
+      const { createHelpArticleUrl } = await import('./urls')
+      expect(createHelpArticleUrl('46569604134157-Launching-a-Continuous-Clearing-Auction')).toBe(
+        'https://support.uniswap.org/hc/en-us/articles/46569604134157-Launching-a-Continuous-Clearing-Auction?product_link=web',
+      )
+    })
+
+    it('appends the section fragment after the query string', async () => {
+      mockEnvironmentAndPlatform(envConfigs.webProd)
+      const { createHelpArticleUrl } = await import('./urls')
+      expect(
+        createHelpArticleUrl('46569604134157-Launching-a-Continuous-Clearing-Auction', {
+          section: 'set-your-auction-details',
+        }),
+      ).toBe(
+        'https://support.uniswap.org/hc/en-us/articles/46569604134157-Launching-a-Continuous-Clearing-Auction?product_link=web#set-your-auction-details',
+      )
+    })
+
+    it('uses the app-specific product_link for the section URL', async () => {
+      mockEnvironmentAndPlatform(envConfigs.mobileIosProd)
+      const { createHelpArticleUrl } = await import('./urls')
+      expect(
+        createHelpArticleUrl('123', {
+          section: 'configure-the-liquidity-pool-your-auction-will-seed-into-at-the-end',
+        }),
+      ).toBe(
+        'https://support.uniswap.org/hc/en-us/articles/123?product_link=mobileApp#configure-the-liquidity-pool-your-auction-will-seed-into-at-the-end',
+      )
+    })
+  })
+})
+
+/**
+ * Helper to create mock configurations for environment and platform utilities.
+ * All values default to false but can be overridden.
+ */
+function mockEnvironmentAndPlatform(
+  overrides: {
+    isBetaEnv?: boolean
+    isDevEnv?: boolean
+    isRNDev?: boolean
+    isE2eTestEnv?: boolean
+    isTestEnv?: boolean
+    isAndroid?: boolean
+    isExtensionApp?: boolean
+    isMobileApp?: boolean
+    isWebApp?: boolean
+  } = {},
+) {
+  const {
+    isBetaEnv = false,
+    isDevEnv = false,
+    isRNDev = false,
+    isE2eTestEnv = false,
+    isTestEnv = false,
+    isAndroid = false,
+    isExtensionApp = false,
+    isMobileApp = false,
+    isWebApp = false,
+  } = overrides
+
+  vi.doMock('@universe/environment', () => ({
+    isBetaEnv: () => isBetaEnv,
+    isDevEnv: () => isDevEnv,
+    isRNDev: () => isRNDev,
+    isE2eTestEnv: () => isE2eTestEnv,
+    isTestEnv: () => isTestEnv,
+    isAndroid,
+    isExtensionApp,
+    isMobileApp,
+    isWebApp,
+  }))
+}

@@ -1,0 +1,14 @@
+IPFS hash of the deployment:
+- CIDv0: `QmTAgvMjjJEMmDuBKhJUdF9pHgMrjmzyKbDaySuPH8c5rg`
+- CIDv1: `bafybeichxuqhlebilbu2w7nitwevq3kvukvbb7trfzmzw3bhyoq7f2wbhe`
+
+The latest release is always mirrored at [app.uniswap.org](https://app.uniswap.org).
+
+You can also access the Uniswap Interface from an IPFS gateway.
+**BEWARE**: The Uniswap interface uses [`localStorage`](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage) to remember your settings, such as which tokens you have imported.
+**You should always use an IPFS gateway that enforces origin separation**, or our hosted deployment of the latest release at [app.uniswap.org](https://app.uniswap.org).
+Your Uniswap settings are never remembered across different URLs.
+
+IPFS gateways:
+- https://bafybeichxuqhlebilbu2w7nitwevq3kvukvbb7trfzmzw3bhyoq7f2wbhe.ipfs.dweb.link/
+- [ipfs://QmTAgvMjjJEMmDuBKhJUdF9pHgMrjmzyKbDaySuPH8c5rg/](ipfs://QmTAgvMjjJEMmDuBKhJUdF9pHgMrjmzyKbDaySuPH8c5rg/)
