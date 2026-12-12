@@ -18,3 +18,11 @@ Set up from github.com/Uniswap/interface (public snapshot). Manual fixes:
    before opening the browser, otherwise the page request can hit
    "transport invoke timed out after 60000ms".
    apps/web/vite.config.mts is patched so a new commit no longer triggers a re-bundle.
+
+6. Start the dev server with `bash scripts/web.sh`. It picks a Node that can load the
+   TypeScript config (Node 22.18+); the default `node` on PATH may be older.
+7. First start (or after a dependency/.env change) re-bundles dependencies; this can take
+   5-6 minutes on a slow machine. Wait until the terminal stops printing [optimizer] lines
+   before opening the browser, otherwise the page request can hit
+   "transport invoke timed out after 60000ms".
+   apps/web/vite.config.mts is patched so a new commit no longer triggers a re-bundle.
