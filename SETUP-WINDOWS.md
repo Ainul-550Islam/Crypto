@@ -12,3 +12,9 @@ Set up from github.com/Uniswap/interface (public snapshot). Manual fixes:
    name; .env only has WALLET_CONNECT_PROJECT_ID).
 5. Run: cd apps/web && bunx nx start web --excludeTaskDependencies  ->  http://localhost:3000
    Tip: export SKIP_DEPS_CHECK=1 hides the "node_modules out of sync" box.
+
+6. First start (or after a dependency/.env change) re-bundles dependencies; this can take
+   5-6 minutes on a slow machine. Wait until the terminal stops printing [optimizer] lines
+   before opening the browser, otherwise the page request can hit
+   "transport invoke timed out after 60000ms".
+   apps/web/vite.config.mts is patched so a new commit no longer triggers a re-bundle.

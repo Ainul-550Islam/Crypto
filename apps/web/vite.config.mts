@@ -232,7 +232,13 @@ export default defineConfig(({ mode, command, isPreview }) => {
   }
 
   const cacheDir = path.resolve(__dirname, 'node_modules/.vite')
-  const forceOptimize = shouldInvalidateOptimizeDepsForEnv({ defines, cacheDir })
+  // Commit hash and version change on every commit but do not affect pre-bundled deps.
+  // Leaving them out stops a multi-minute re-bundle after each commit.
+  const VOLATILE_DEFINE_KEYS = new Set(['process.env.GIT_COMMIT_HASH', 'process.env.VERSION'])
+  const stableDefines = Object.fromEntries(
+    Object.entries(defines).filter(([key]) => !VOLATILE_DEFINE_KEYS.has(key)),
+  )
+  const forceOptimize = shouldInvalidateOptimizeDepsForEnv({ defines: stableDefines, cacheDir })
 
   return {
     root,
